@@ -191,7 +191,7 @@ The live suite runs the built binary against a real server, making and deleting 
 BATTLEMAT_TEST_URL=https://... BATTLEMAT_TEST_TOKEN=bmat_pat_... make live
 ```
 
-A release is made by pushing a tag: `git tag v0.1.0 && git push origin v0.1.0`.
+The version is set in `cmd/battlemat/main.go`. A release is made by pushing the tag of that version: `git tag v0.1.0 && git push origin v0.1.0`. The release workflow refuses a tag that does not match.
 
 ## License
 

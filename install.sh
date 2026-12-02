@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/battlecorp/battlemat-cli/main/install.sh | sh
 #
-# BATTLEMAT_VERSION installs that version rather than the latest (0.3.0).
+# BATTLEMAT_VERSION installs that version rather than the latest (0.1.0).
 # BATTLEMAT_INSTALL_DIR is where the binary goes (~/.local/bin).
 # BATTLEMAT_NO_ALIAS, when set, leaves out the short name bm.
 set -eu

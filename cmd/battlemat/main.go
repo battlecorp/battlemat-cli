@@ -19,8 +19,10 @@ import (
 	"github.com/battlecorp/battlemat-cli/internal/app"
 )
 
-// version is set when a release is built.
-var version = "dev"
+// version is the CLI's version: what "battlemat version" prints, and what a
+// build with "go install" has. A release is built from the tag of the same
+// number (v0.1.0), which the release workflow checks.
+var version = "0.1.0"
 
 func main() {
 	program := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")

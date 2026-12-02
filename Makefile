@@ -1,7 +1,8 @@
 # The CLI is plain Go: every target here is a go command you could type.
 
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X main.version=$(VERSION)
+# The version is the one the source says, in cmd/battlemat/main.go.
+VERSION := $(shell sed -n 's/^var version = "\(.*\)"$$/\1/p' cmd/battlemat/main.go)
+LDFLAGS := -s -w
 
 .PHONY: build test live budget cross fmt vet check
 

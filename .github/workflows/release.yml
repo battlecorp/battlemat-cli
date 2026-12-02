@@ -1,7 +1,9 @@
 name: release
 
-# Pushing a tag like v0.3.0 builds every target and publishes a release with
-# the archives and their checksums.
+# Pushing a tag like v0.1.0 builds every target and publishes a release with
+# the archives and their checksums. The tag must be the version the source
+# says (cmd/battlemat/main.go), so that every way of getting the binary
+# reports the same number.
 on:
   push:
     tags: ["v*"]
@@ -17,6 +19,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: The tag is the version the source says
+        run: |
+          source_version="$(sed -n 's/^var version = "\(.*\)"$/\1/p' cmd/battlemat/main.go)"
+          if [ "v$source_version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME, and the source says $source_version: set the version in cmd/battlemat/main.go first."
+            exit 1
+          fi
       - name: Test
         run: go vet ./... && go test ./...
       - name: Build
