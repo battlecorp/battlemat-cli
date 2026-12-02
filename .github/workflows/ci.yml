@@ -26,5 +26,13 @@ jobs:
       # Every release target, without cgo: the binary must stay static.
       - name: Build every target
         run: scripts/build-release.sh 0.0.0-ci dist
-      - name: The install script is valid shell
-        run: sh -n install.sh
+      # The install script, against the archives just built: it must check
+      # the download, install the binary and add the short name.
+      - name: The install script installs what was built
+        run: |
+          (cd dist && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          BATTLEMAT_VERSION=0.0.0-ci BATTLEMAT_DOWNLOAD_BASE=http://127.0.0.1:8765 \
+            BATTLEMAT_INSTALL_DIR="$RUNNER_TEMP/bin" sh install.sh
+          "$RUNNER_TEMP/bin/battlemat" version
+          "$RUNNER_TEMP/bin/bm" version

@@ -121,8 +121,17 @@ func matCommands() []*cli.Command {
 			},
 			after: func(c *Ctx, answer any) (any, error) {
 				mat, _ := answer.(map[string]any)
-				if !c.Inv.Bool("activate") || mat == nil {
+				if mat == nil {
 					return answer, nil
+				}
+				// A new mat's state is empty but for its grid: the receipt
+				// says the grid and leaves the state to "mat show".
+				if state, ok := mat["data"].(map[string]any); ok {
+					mat["grid"] = state["gridSize"]
+					delete(mat, "data")
+				}
+				if !c.Inv.Bool("activate") {
+					return mat, nil
 				}
 				path := api.Path("/games/{game_id}/active-mat/{mat_id}", "game_id", text(mat["game_id"]), "mat_id", text(mat["id"]))
 				if err := c.client.Put(c, path, nil, nil, nil); err != nil {

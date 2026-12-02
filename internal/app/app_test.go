@@ -47,6 +47,8 @@ type harness struct {
 	tty    bool
 	slept  []time.Duration
 	rolls  []int
+	// edit stands in for the user's editor.
+	edit func(path string) error
 
 	mu    sync.Mutex
 	asked []asked
@@ -103,7 +105,8 @@ func (h *harness) run(args ...string) (code int, stdout, stderr string) {
 	app := &App{
 		Program: "battlemat", Version: "test", Stdin: strings.NewReader(h.stdin), Stdout: &out, Stderr: &errOut,
 		StdinTTY: h.tty, StdoutTTY: h.tty, StderrTTY: h.tty,
-		Env: func(name string) string { return h.env[name] },
+		Env:  func(name string) string { return h.env[name] },
+		Edit: h.edit,
 		Sleep: func(_ context.Context, d time.Duration) error {
 			h.slept = append(h.slept, d)
 			return nil

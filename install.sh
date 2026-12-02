@@ -43,7 +43,9 @@ version="${version#v}"
   fail "cannot tell which release is the latest; set BATTLEMAT_VERSION"
 
 name="battlemat_${version}_${os}_${arch}"
-base="https://github.com/$repo/releases/download/v${version}"
+# BATTLEMAT_DOWNLOAD_BASE is for testing the script against archives served
+# from somewhere else.
+base="${BATTLEMAT_DOWNLOAD_BASE:-https://github.com/$repo/releases/download/v${version}}"
 work="$(mktemp -d)"
 cleanup() {
   # Only the folder mktemp made above.

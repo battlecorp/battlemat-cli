@@ -100,7 +100,9 @@ func (a *App) Run(ctx context.Context, argv []string) int {
 
 	c := &Ctx{Context: ctx, App: a, Inv: parsed.Invocation, Global: parsed.Global}
 	if err := c.run(); err != nil {
-		a.reportError(fail.From(err), c.jsonErrors())
+		failure := fail.From(err)
+		c.explainOldServer(failure)
+		a.reportError(failure, c.jsonErrors())
 		return fail.ExitCode(err)
 	}
 	return fail.ExitOK
@@ -547,7 +549,7 @@ func (c *Ctx) Confirm(question string) error {
 		return nil
 	}
 	if !c.StdinTTY || !c.StderrTTY {
-		return fail.Usagef("%s needs --yes when there is nobody to ask", c.Inv.Command.Name())
+		return fail.Usagef("%s needs --yes when there is nobody to ask (as a tool: \"yes\": true)", c.Inv.Command.Name())
 	}
 	fmt.Fprintf(c.Stderr, "%s [y/N] ", question)
 	var answer string

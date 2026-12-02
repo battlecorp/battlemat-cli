@@ -33,7 +33,12 @@ func (t *Table) WriteHelp(w io.Writer, path []string) {
 		if len(cmd.Examples) > 0 {
 			fmt.Fprintln(w, "\nExamples:")
 			for _, example := range cmd.Examples {
-				fmt.Fprintf(w, "  %s\n", example)
+				// Examples are written for the binary's own name, and shown
+				// under the name it was run as.
+				if rest, ok := strings.CutPrefix(example, "battlemat "); ok {
+					example = t.Program + " " + rest
+				}
+				fmt.Fprintf(w, "  %s\n", strings.ReplaceAll(example, "| battlemat ", "| "+t.Program+" "))
 			}
 		}
 	} else if len(path) == 0 {
