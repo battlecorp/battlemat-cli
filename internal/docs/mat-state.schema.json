@@ -1,0 +1,415 @@
+{
+  "$defs": {
+    "BackgroundPlacement": {
+      "additionalProperties": false,
+      "description": "Where the background image sits on the board, in grid cell units.\n\n`assetId` ties the placement to one background image, so a placement left\nbehind after the background changes is ignored rather than misapplied.",
+      "properties": {
+        "assetId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Assetid",
+          "type": "string"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "assetId",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "BackgroundPlacement",
+      "type": "object"
+    },
+    "BoardObject": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Id"
+        },
+        "trigger": {
+          "description": "New since the port, the DM's only: the pin alerts the DM when a player's token reaches it. radius 0 is the pin's own squares, above 0 a circle of that many cells around its centre; crossing counts tokens passing through; repeat goes off every time, else once (state then triggered); only armed goes off. Never sent to players or guests.",
+          "type": "object",
+          "required": [
+            "radius",
+            "crossing",
+            "repeat",
+            "state"
+          ],
+          "properties": {
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "crossing": {
+              "type": "boolean"
+            },
+            "repeat": {
+              "type": "boolean"
+            },
+            "state": {
+              "enum": [
+                "armed",
+                "triggered",
+                "disarmed"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "linkedMatId": {
+          "description": "New since the port, the DM's only: the mat (of the same game) the pin leads to. Never sent to players or guests.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "BoardObject",
+      "type": "object",
+      "description": "A map object. New since the port, an object may be a pin: name (its display name), background_asset_id (an image shown instead of its emoji, readable by whoever sees the object) and isHidden (hidden from players and guests other than its owner, as a token's isHidden). Like a token's fields, they are kept as given. Its trigger and linkedMatId are the DM's: only the DM sets them or is sent them."
+    },
+    "BoardToken": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Id"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "BoardToken",
+      "type": "object"
+    },
+    "GridSize": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "default": 48,
+          "maximum": 128,
+          "minimum": 4,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "default": 48,
+          "maximum": 128,
+          "minimum": 4,
+          "title": "Rows",
+          "type": "integer"
+        }
+      },
+      "title": "GridSize",
+      "type": "object"
+    },
+    "GridVertex": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Y"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "GridVertex",
+      "type": "object"
+    },
+    "MarkerLine": {
+      "additionalProperties": false,
+      "description": "A line drawn with the marker tool, in grid cell units.\n\n`points` is a polyline anywhere on the largest grid (a line past the\ncurrent grid is hidden, not removed). `wall` makes the line block line\nof sight; only the DM changes such lines. Players draw and erase only\ntheir own lines, and only with `playersCanUsePaintbrush`.",
+      "properties": {
+        "color": {
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "title": "Color",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "owner": {
+          "minLength": 1,
+          "title": "Owner",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "items": {
+              "maximum": 128,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "maxItems": 4096,
+          "minItems": 1,
+          "title": "Points",
+          "type": "array"
+        },
+        "wall": {
+          "title": "Wall",
+          "type": "boolean"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Width",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "owner",
+        "color",
+        "width",
+        "points",
+        "wall"
+      ],
+      "title": "MarkerLine",
+      "type": "object"
+    },
+    "MatPermissions": {
+      "additionalProperties": false,
+      "properties": {
+        "hoboMode": {
+          "default": false,
+          "description": "Hobo Mode: a game's guests place tokens and objects and use the paintbrush whatever the players' permissions say. Off, guests follow the players' permissions.",
+          "title": "Hobomode",
+          "type": "boolean"
+        },
+        "playersCanCrossWalls": {
+          "default": false,
+          "description": "Players' tokens pass through walls. Off, walls stop them: the app keeps a player's token from moving or growing across a wall or wall line.",
+          "title": "Playerscancrosswalls",
+          "type": "boolean"
+        },
+        "playersCanPlaceObjects": {
+          "default": true,
+          "title": "Playerscanplaceobjects",
+          "type": "boolean"
+        },
+        "playersCanPlaceTokens": {
+          "default": true,
+          "title": "Playerscanplacetokens",
+          "type": "boolean"
+        },
+        "playersCanUsePaintbrush": {
+          "default": true,
+          "title": "Playerscanusepaintbrush",
+          "type": "boolean"
+        }
+      },
+      "title": "MatPermissions",
+      "type": "object"
+    },
+    "WallSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/GridVertex"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/GridVertex"
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "end"
+      ],
+      "title": "WallSegment",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "backgroundPlacement": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BackgroundPlacement"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "fogRegions": {
+      "items": {},
+      "title": "Fogregions",
+      "type": "array"
+    },
+    "gridSize": {
+      "$ref": "#/$defs/GridSize"
+    },
+    "gridType": {
+      "default": "square",
+      "description": "The shape of the grid the app draws and snaps pieces to: square cells, or hexes with two sides vertical (hexPointy) or horizontal (hexFlat), a cell unit across their flat sides. The board is gridSize's rows by columns of cell units whichever it is. A square grid is left out of the state; only the DM changes it.",
+      "enum": [
+        "square",
+        "hexPointy",
+        "hexFlat"
+      ],
+      "title": "Gridtype",
+      "type": "string"
+    },
+    "markerOrder": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Markerorder",
+      "type": "array"
+    },
+    "markersById": {
+      "additionalProperties": {
+        "$ref": "#/$defs/MarkerLine"
+      },
+      "title": "Markersbyid",
+      "type": "object"
+    },
+    "matPermissions": {
+      "$ref": "#/$defs/MatPermissions"
+    },
+    "nextObjectId": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Nextobjectid",
+      "type": "integer"
+    },
+    "nextTokenId": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Nexttokenid",
+      "type": "integer"
+    },
+    "objectOrder": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Objectorder",
+      "type": "array"
+    },
+    "objectsById": {
+      "additionalProperties": {
+        "$ref": "#/$defs/BoardObject"
+      },
+      "title": "Objectsbyid",
+      "type": "object"
+    },
+    "paintRegionsByColor": {
+      "additionalProperties": {
+        "items": {},
+        "type": "array"
+      },
+      "title": "Paintregionsbycolor",
+      "type": "object"
+    },
+    "revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "const": 3,
+      "default": 3,
+      "title": "Schemaversion",
+      "type": "integer"
+    },
+    "tokenOrder": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tokenorder",
+      "type": "array"
+    },
+    "tokensById": {
+      "additionalProperties": {
+        "$ref": "#/$defs/BoardToken"
+      },
+      "title": "Tokensbyid",
+      "type": "object"
+    },
+    "wallOrder": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Wallorder",
+      "type": "array"
+    },
+    "wallsById": {
+      "additionalProperties": {
+        "$ref": "#/$defs/WallSegment"
+      },
+      "title": "Wallsbyid",
+      "type": "object"
+    }
+  },
+  "title": "MatStateV3",
+  "type": "object"
+}

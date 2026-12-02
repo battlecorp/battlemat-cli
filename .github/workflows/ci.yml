@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
+      - name: Size and start-up budgets
+        run: make budget
+      # Every release target, without cgo: the binary must stay static.
+      - name: Build every target
+        run: scripts/build-release.sh 0.0.0-ci dist
+      - name: The install script is valid shell
+        run: sh -n install.sh

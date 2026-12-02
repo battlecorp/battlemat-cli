@@ -1,0 +1,463 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GameDocument",
+  "$ref": "#/components/schemas/GameDocument",
+  "components": {
+    "schemas": {
+      "GameDocument": {
+        "properties": {
+          "format_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "game": {
+            "properties": {
+              "name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Description",
+                "description": "What everyone at the table reads, up to 10000 characters"
+              },
+              "dm_notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Dm Notes",
+                "description": "The DM's notes, up to 100000 characters"
+              },
+              "image": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Image",
+                "description": "The id of one of the document's assets"
+              },
+              "snap_to_grid": {
+                "default": false,
+                "title": "Snap To Grid",
+                "type": "boolean"
+              },
+              "active_mat": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Active Mat",
+                "description": "The id of one of the document's mats"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "title": "Game",
+            "type": "object",
+            "description": "The game's details. Read by POST /games/import; not read when the mats are added to a game there is."
+          },
+          "mats": {
+            "items": {
+              "properties": {
+                "id": {
+                  "title": "Id",
+                  "type": "string",
+                  "description": "The mat's name within the document, which its tokens, the game's active_mat and pins' linkedMatId refer to; the mat is given an id of its own"
+                },
+                "name": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "title": "Name",
+                  "type": "string"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Description"
+                },
+                "dm_notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Dm Notes"
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Image",
+                  "description": "The id of one of the document's assets"
+                },
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Background",
+                  "description": "The id of one of the document's assets"
+                },
+                "state": {
+                  "additionalProperties": true,
+                  "title": "State",
+                  "type": "object",
+                  "description": "The mat's state (MatStateV3, as Mat.data has it): validated and made canonical as a state put to PUT /mats/{mat_id} is, with every id in it made anew, its revision 0, and every piece and line that names an owner the importer's. Left out: an empty mat of 48 by 48"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "title": "GameDocumentMat",
+              "type": "object"
+            },
+            "maxItems": 200,
+            "title": "Mats",
+            "type": "array",
+            "description": "The mats, in the order the game lists them: at most 50000 tokens, objects, walls and lines between them, and each state at most 16 MB"
+          },
+          "tokens": {
+            "items": {
+              "properties": {
+                "id": {
+                  "title": "Id",
+                  "type": "string",
+                  "description": "The id, in its mat's state, of the token or object this is the metadata of"
+                },
+                "mat": {
+                  "title": "Mat",
+                  "type": "string",
+                  "description": "The id of the document's mat the piece is on"
+                },
+                "entity_type": {
+                  "default": "token",
+                  "enum": [
+                    "token",
+                    "object"
+                  ],
+                  "title": "Entity Type",
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Name"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Description",
+                  "description": "What players read, up to 10000 characters"
+                },
+                "dm_notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Dm Notes",
+                  "description": "Notes only the DM reads, up to 10000 characters"
+                },
+                "hidden": {
+                  "default": false,
+                  "title": "Hidden",
+                  "type": "boolean",
+                  "description": "Keeps the description from the players"
+                },
+                "asset": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Asset",
+                  "description": "The id of one of the document's assets"
+                },
+                "initiative_modifier": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Initiative Modifier"
+                },
+                "hit_points": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Hit Points"
+                },
+                "roll_status": {
+                  "default": "idle",
+                  "enum": [
+                    "idle",
+                    "ready",
+                    "failed"
+                  ],
+                  "title": "Roll Status",
+                  "type": "string"
+                },
+                "rolls": {
+                  "items": {
+                    "properties": {
+                      "name": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "title": "Name",
+                        "type": "string"
+                      },
+                      "num_dice": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "title": "Num Dice",
+                        "type": "integer"
+                      },
+                      "dice_type": {
+                        "enum": [
+                          2,
+                          3,
+                          4,
+                          6,
+                          8,
+                          10,
+                          12,
+                          20,
+                          100
+                        ],
+                        "title": "Dice Type",
+                        "type": "integer"
+                      },
+                      "modifier": {
+                        "maximum": 1000,
+                        "minimum": -1000,
+                        "title": "Modifier",
+                        "type": "integer"
+                      },
+                      "manual": {
+                        "default": false,
+                        "title": "Manual",
+                        "type": "boolean"
+                      },
+                      "overrides": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Overrides"
+                      },
+                      "dismissed": {
+                        "default": false,
+                        "title": "Dismissed",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "num_dice",
+                      "dice_type",
+                      "modifier"
+                    ],
+                    "title": "GameDocumentRoll",
+                    "type": "object"
+                  },
+                  "maxItems": 50,
+                  "title": "Rolls",
+                  "type": "array",
+                  "description": "The piece's rolls, as they are: an import parses no description for rolls"
+                }
+              },
+              "required": [
+                "id",
+                "mat"
+              ],
+              "title": "GameDocumentToken",
+              "type": "object"
+            },
+            "maxItems": 5000,
+            "title": "Tokens",
+            "type": "array",
+            "description": "The metadata and rolls of pieces on the mats (a /tokens row each): a piece needs none, and has at most one. At most 20000 rolls between them"
+          },
+          "assets": {
+            "items": {
+              "properties": {
+                "id": {
+                  "title": "Id",
+                  "type": "string",
+                  "description": "The image's name within the document"
+                },
+                "asset_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Asset Id",
+                  "description": "The asset the image is. An export names it, to read its bytes with (GET /assets/{asset_id}/content); an import takes it when it is the importer's own"
+                },
+                "sha256": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Sha256",
+                  "description": "The SHA-256 of the image's bytes, in hex: with size_bytes, how an import finds the importer's asset with the same bytes"
+                },
+                "size_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Size Bytes"
+                },
+                "filename": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Filename"
+                },
+                "file_type": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "File Type"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "title": "GameDocumentAsset",
+              "type": "object"
+            },
+            "maxItems": 2000,
+            "title": "Assets",
+            "type": "array",
+            "description": "The images the game shows. A document has no bytes: to import it, each must be an asset the importer has (uploaded first)"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At",
+            "description": "Of an export: when it was made"
+          },
+          "source_game_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Game Id",
+            "description": "Of an export: the game it is of"
+          }
+        },
+        "title": "GameDocument",
+        "type": "object",
+        "description": "A game as one document (new since the port): what GET /games/{game_id}/export answers and the import routes take. It is the document an adventure's snapshot is. Ids in it are names within the document: mats, images and pieces refer to each other by them, and an import gives everything ids of its own."
+      }
+    }
+  }
+}
