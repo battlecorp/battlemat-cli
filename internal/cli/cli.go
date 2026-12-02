@@ -362,6 +362,11 @@ func (t *Table) Parse(argv []string) (*Parsed, error) {
 		target := flags
 		if global {
 			target = parsed.Global.flags
+		} else {
+			// A flag of the command's own ends the command's words: a word
+			// after it is an argument, not a command under this one, whose
+			// flags these would not be.
+			named = true
 		}
 		if flag.Kind == List {
 			target[flag.Name] = append(target[flag.Name], value)
@@ -410,6 +415,9 @@ func looksNumeric(word string) bool {
 	}
 	return word[1] >= '0' && word[1] <= '9' || (word[1] == '.' && len(word) > 2)
 }
+
+// Check says whether a value is one the flag takes.
+func (f *Flag) Check(value string) error { return checkValue(f, value) }
 
 func checkValue(flag *Flag, value string) error {
 	switch flag.Kind {

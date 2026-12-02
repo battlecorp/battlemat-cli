@@ -33,5 +33,10 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
   echo "built $name"
 done
 
-(cd "$out" && sha256sum battlemat_*.tar.gz battlemat_*.zip > checksums.txt)
+# sha256sum on Linux, shasum on macOS: both write "<hash>  <file>".
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$out" && sha256sum battlemat_*.tar.gz battlemat_*.zip > checksums.txt)
+else
+  (cd "$out" && shasum -a 256 battlemat_*.tar.gz battlemat_*.zip > checksums.txt)
+fi
 echo "checksums in $out/checksums.txt"

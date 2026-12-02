@@ -37,7 +37,11 @@ defaults this process has: BATTLEMAT_TOKEN, BATTLEMAT_URL, BATTLEMAT_GAME and
 BATTLEMAT_MAT, or a stored profile.
 
 There are many commands. --groups offers only some of them, by their first
-word: --groups game,mat,pin,roll is enough to run a table.`,
+word: --groups game,mat,pin,roll is enough to run a table.
+
+A tool that reads a file reads it as you, from this machine: offer the file
+tools (game import, mat token add --file, api --data @file) only to an agent
+you would let read your files.`,
 		Flags: []cli.Flag{{Name: "groups", Kind: cli.List, Value: "<words>",
 			Usage: "Only offer the commands that start with these words"}},
 		Examples:    []string{"battlemat mcp", "battlemat mcp --groups game,mat,pin,roll,asset"},
@@ -264,6 +268,13 @@ func (c *Ctx) callTool(cmd *cli.Command, arguments map[string]any) (string, bool
 			values, err := inputValues(value, flag.Kind == cli.List)
 			if err != nil {
 				return fmt.Errorf("%s: %v", name, err)
+			}
+			// The same checks the command line makes: a number where one
+			// is wanted, one of the choices where they are fixed.
+			for _, text := range values {
+				if err := flag.Check(text); err != nil {
+					return fmt.Errorf("%s: %v", name, err)
+				}
 			}
 			inv.Set(flag.Name, values...)
 			return nil

@@ -62,7 +62,7 @@ func gameCommands() []*cli.Command {
 		rest{name: "game show", summary: "Show a game: its active mat, settings, description and, for the DM, notes",
 			method: "GET", route: "/games/{game_id}", positional: "game"},
 		rest{name: "game delete", summary: "Delete a game and everything in it", method: "DELETE", route: "/games/{game_id}",
-			positional: "game", destructive: true, confirm: "Delete the game, with its mats and everything on them?"},
+			positional: "game", destructive: true, confirm: "Delete the game %s, with its mats and everything on them?"},
 		rest{name: "game details", summary: "Show a game's name, description, DM notes and image, with their version",
 			method: "GET", route: "/games/{game_id}/details", positional: "game"},
 		rest{name: "game update", summary: "Change a game's name, description, DM notes or image",
@@ -141,7 +141,7 @@ func matCommands() []*cli.Command {
 				return mat, nil
 			}},
 		rest{name: "mat delete", summary: "Delete a mat and everything on it", method: "DELETE", route: "/mats/{mat_id}",
-			positional: "mat", destructive: true, confirm: "Delete the mat and everything on it?"},
+			positional: "mat", destructive: true, confirm: "Delete the mat %s and everything on it?"},
 		rest{name: "mat details", summary: "Show a mat's name, description, DM notes and image, with their version",
 			method: "GET", route: "/mats/{mat_id}/details", positional: "mat"},
 		rest{name: "mat update", summary: "Change a mat's name, description, DM notes or image",

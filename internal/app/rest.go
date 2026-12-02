@@ -40,7 +40,8 @@ type rest struct {
 	listKey     string
 	scope       string
 	destructive bool
-	// confirm is the question a destructive command asks.
+	// confirm is the question a destructive command asks. %s in it is
+	// the name of what is about to go.
 	confirm  string
 	examples []string
 	// positional makes the game or the mat an optional first argument as
@@ -204,9 +205,17 @@ func (r rest) run(c *Ctx) error {
 		}
 	}
 	if r.destructive {
+		// What is destroyed is named on the command line: a default set
+		// some time ago, in a profile or the environment, is not consent.
+		if err := c.requireNamed(r.route); err != nil {
+			return err
+		}
 		question := r.confirm
 		if question == "" {
 			question = strings.ToUpper(r.summary[:1]) + strings.TrimSuffix(r.summary[1:], ".") + "?"
+		}
+		if strings.Contains(question, "%s") {
+			question = strings.Replace(question, "%s", c.nameOf(client, path), 1)
 		}
 		if err := c.Confirm(question); err != nil {
 			return err
@@ -225,12 +234,49 @@ func (r rest) run(c *Ctx) error {
 	if answer == nil {
 		answer = map[string]any{"ok": true}
 	}
+	if object, ok := answer.(map[string]any); ok && r.method == http.MethodDelete {
+		// A deletion says what it deleted, by id.
+		if _, has := object["id"]; !has {
+			object["id"] = path[strings.LastIndex(path, "/")+1:]
+		}
+	}
 	if r.after != nil {
 		if answer, err = r.after(c, answer); err != nil {
 			return err
 		}
 	}
 	return c.printAnswer(answer, r.listKey, r.cols)
+}
+
+// requireNamed refuses a destructive command whose game or mat was not
+// named on the command line.
+func (c *Ctx) requireNamed(route string) error {
+	switch {
+	case strings.HasPrefix(route, "/games/{game_id}") && !strings.Contains(route, "/players/") && !strings.Contains(route, "/guests/"):
+		if _, named := c.gameSource(); named != namedOnCommandLine {
+			return fail.Usagef("name the game on the command line: %s does not act on a default", c.Inv.Command.Name())
+		}
+	case strings.HasPrefix(route, "/mats/{mat_id}"):
+		if _, named := c.matSource(); named != namedOnCommandLine {
+			return fail.Usagef("name the mat on the command line: %s does not act on a default, nor on the active mat unless you say active", c.Inv.Command.Name())
+		}
+	}
+	return nil
+}
+
+// nameOf is the name of the game or the mat at a path, for a question
+// asked of a person; its id when the name cannot be had.
+func (c *Ctx) nameOf(client *api.Client, path string) string {
+	id := path[strings.LastIndex(path, "/")+1:]
+	query := url.Values{}
+	if strings.HasPrefix(path, "/mats/") {
+		query.Set("fields", "revision")
+	}
+	var found map[string]any
+	if err := client.Get(c, path, query, &found); err != nil || text(found["name"]) == "" {
+		return id
+	}
+	return "\"" + text(found["name"]) + "\" (" + id + ")"
 }
 
 // printAnswer prints an answer: a list as a table when columns are given.

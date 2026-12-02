@@ -56,6 +56,19 @@ func TestParse(t *testing.T) {
 			t.Errorf("roll list parsed as %v", parsed.Path)
 		}
 	})
+	t.Run("a command's own flag ends its words", func(t *testing.T) {
+		// "list" after a flag of roll's is an argument of roll, not the
+		// command "roll list", which has no such flag.
+		parsed, err := table().Parse([]string{"roll", "--count", "2", "list"})
+		if err != nil || parsed.Invocation.Command.Name() != "roll" || parsed.Invocation.Arg("dice") != "list" {
+			t.Errorf("got %v, %v", parsed.Path, err)
+		}
+		// A flag every command takes does not.
+		parsed, err = table().Parse([]string{"roll", "--json", "list"})
+		if err != nil || parsed.Invocation.Command.Name() != "roll list" {
+			t.Errorf("got %v, %v", parsed.Path, err)
+		}
+	})
 	t.Run("every remaining word, and --", func(t *testing.T) {
 		parsed, err := table().Parse([]string{"mat", "wall", "add", "1,1", "--", "--odd", "2,2"})
 		if err != nil || strings.Join(parsed.Invocation.ArgList("point"), " ") != "1,1 --odd 2,2" {

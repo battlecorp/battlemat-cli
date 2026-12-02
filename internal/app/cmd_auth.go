@@ -139,7 +139,7 @@ func authLogin(c *Ctx) error {
 		return err
 	}
 	profile := file.Profile(name)
-	if profile.URL != base || profile.UserID != me.UserID {
+	if profileURL(profile) != base || profile.UserID != me.UserID {
 		// Another server or another account: its defaults do not carry over.
 		profile.Game, profile.Mat = "", ""
 	}

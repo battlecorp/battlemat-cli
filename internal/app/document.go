@@ -28,11 +28,28 @@ func loadDocument(data []byte, name string) (any, error) {
 		}
 		return out, nil
 	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(data, &node); err != nil {
+		return nil, fail.Invalidf("%s is not valid YAML: %v", describeSource(name), err)
+	}
+	keepDatesAsText(&node)
 	var out any
-	if err := yaml.Unmarshal(data, &out); err != nil {
+	if err := node.Decode(&out); err != nil {
 		return nil, fail.Invalidf("%s is not valid YAML: %v", describeSource(name), err)
 	}
 	return plain(out), nil
+}
+
+// keepDatesAsText keeps what YAML would read as a date (a name such as
+// 2024-01-02, written without quotes) as the text it was written as. JSON
+// has no dates, and nothing in a document is one.
+func keepDatesAsText(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!timestamp" {
+		node.Tag = "!!str"
+	}
+	for _, child := range node.Content {
+		keepDatesAsText(child)
+	}
 }
 
 func describeSource(name string) string {
@@ -120,6 +137,12 @@ func loadLines(data []byte) ([]any, error) {
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+// jsonText is a value as JSON, for an error message.
+func jsonText(value any) (string, error) {
+	encoded, err := json.Marshal(value)
+	return string(encoded), err
 }
 
 // parseValue reads a value written on the command line: JSON when it is

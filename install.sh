@@ -74,14 +74,26 @@ mkdir -p "$dir"
 install -m 0755 "$work/$name/battlemat" "$dir/battlemat"
 echo "Installed $dir/battlemat"
 
-# bm is a short name for people, added only when nothing else has it.
+# bm is a short name for people, added only when nothing else has it: not
+# another program on the PATH, and not a file already in the install folder,
+# unless that file is the link an earlier install made.
 if [ -z "${BATTLEMAT_NO_ALIAS:-}" ]; then
   existing="$(command -v bm 2>/dev/null || true)"
-  if [ -z "$existing" ] || [ "$existing" = "$dir/bm" ]; then
-    ln -sf battlemat "$dir/bm"
-    echo "Added the short name bm"
-  else
+  ours=""
+  if [ -L "$dir/bm" ]; then
+    case "$(readlink "$dir/bm")" in
+      battlemat | "$dir/battlemat") ours="yes" ;;
+    esac
+  fi
+  if [ -n "$ours" ]; then
+    echo "The short name bm is already there"
+  elif [ -e "$dir/bm" ] || [ -L "$dir/bm" ]; then
+    echo "Left bm alone: $dir/bm is something else"
+  elif [ -n "$existing" ]; then
     echo "Left bm alone: $existing has that name"
+  else
+    ln -s battlemat "$dir/bm"
+    echo "Added the short name bm"
   fi
 fi
 

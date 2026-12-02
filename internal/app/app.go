@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -108,12 +109,20 @@ func (a *App) Run(ctx context.Context, argv []string) int {
 	return fail.ExitOK
 }
 
-// run runs the context's command.
-func (c *Ctx) run() error {
+// run runs the context's command. A bug that would crash the program is
+// reported as an error like any other: a program reading stderr gets JSON,
+// not a stack trace, and an MCP session goes on.
+func (c *Ctx) run() (err error) {
 	handler, ok := c.Inv.Command.Handler.(func(*Ctx) error)
 	if !ok {
 		return fail.New(fail.Other, "%s cannot be run", c.Inv.Command.Name())
 	}
+	defer func() {
+		if crash := recover(); crash != nil {
+			err = fail.New(fail.Other, "%s failed in a way it should not have: %v", c.Inv.Command.Name(), crash).
+				WithHint("this is a bug in %s: please report it with the command you ran", c.Program)
+		}
+	}()
 	return handler(c)
 }
 
@@ -205,21 +214,43 @@ func (c *Ctx) profile() (*config.Profile, error) {
 	if profile := file.Lookup(name); profile != nil {
 		return profile, nil
 	}
-	if c.Global.Has("profile") || c.Env("BATTLEMAT_PROFILE") != "" {
-		if c.Env("BATTLEMAT_TOKEN") == "" && len(file.Profiles) > 0 {
-			return nil, fail.NotFoundf("there is no profile %q", name).WithHint("profiles: %s", strings.Join(file.Names(), ", "))
-		}
-	}
 	return &config.Profile{}, nil
 }
 
-// BaseURL is the server's address.
+// usesEnvironmentToken says whether the credential is BATTLEMAT_TOKEN: when
+// it is set, unless --profile asks for a stored one, since a flag comes
+// before the environment.
+func (c *Ctx) usesEnvironmentToken() bool {
+	return strings.TrimSpace(c.Env("BATTLEMAT_TOKEN")) != "" && !c.Global.Has("profile")
+}
+
+// checkURL is a server address as it is used: with its scheme, and without
+// a slash at its end.
+func checkURL(base string) (string, error) {
+	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+		return "", fail.Usagef("the server address %q must start with http:// or https://", base)
+	}
+	return strings.TrimRight(base, "/"), nil
+}
+
+// profileURL is the server a profile's token is for.
+func profileURL(profile *config.Profile) string {
+	if profile.URL == "" {
+		return config.DefaultURL
+	}
+	return strings.TrimRight(profile.URL, "/")
+}
+
+// BaseURL is the server's address: --url, then BATTLEMAT_URL, then the
+// server of the credential in use. That is the profile's server for a
+// stored token. BATTLEMAT_TOKEN is never sent to a profile's server: with
+// no address named it goes to the default one.
 func (c *Ctx) BaseURL() (string, error) {
 	base := c.Global.String("url")
 	if base == "" {
 		base = c.Env("BATTLEMAT_URL")
 	}
-	if base == "" {
+	if base == "" && !c.usesEnvironmentToken() {
 		profile, err := c.profile()
 		if err != nil {
 			return "", err
@@ -229,23 +260,45 @@ func (c *Ctx) BaseURL() (string, error) {
 	if base == "" {
 		base = config.DefaultURL
 	}
-	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
-		return "", fail.Usagef("the server address %q must start with http:// or https://", base)
-	}
-	return strings.TrimRight(base, "/"), nil
+	return checkURL(base)
 }
 
 // Token is the credential in use and where it comes from: "environment" or
 // the profile's name. It is "" when there is none.
+//
+// A stored token is for the server it was stored with. When another server
+// is named, the token is not sent there: that is an error, not a request.
 func (c *Ctx) Token() (token, source string, err error) {
-	if token := strings.TrimSpace(c.Env("BATTLEMAT_TOKEN")); token != "" {
-		return token, "environment", nil
+	if c.usesEnvironmentToken() {
+		return strings.TrimSpace(c.Env("BATTLEMAT_TOKEN")), "environment", nil
 	}
-	profile, err := c.profile()
+	name, err := c.ProfileName()
 	if err != nil {
 		return "", "", err
 	}
-	name, _ := c.ProfileName()
+	file, err := c.Config()
+	if err != nil {
+		return "", "", err
+	}
+	profile := file.Lookup(name)
+	if profile == nil {
+		if c.Global.Has("profile") || c.Env("BATTLEMAT_PROFILE") != "" {
+			return "", "", fail.NotFoundf("there is no profile %q", name).
+				WithHint("sign it in with `%s auth login --profile %s`", c.Program, name)
+		}
+		return "", "profile " + name, nil
+	}
+	if profile.Token == "" {
+		return "", "profile " + name, nil
+	}
+	base, err := c.BaseURL()
+	if err != nil {
+		return "", "", err
+	}
+	if stored := profileURL(profile); base != stored {
+		return "", "", fail.New(fail.Auth, "the token of profile %q is for %s, and is not sent to %s", name, stored, base).
+			WithHint("sign in there with `%s auth login --url %s --profile <a name>`, or set BATTLEMAT_TOKEN", c.Program, base)
+	}
 	return profile.Token, "profile " + name, nil
 }
 
@@ -516,11 +569,28 @@ func (c *Ctx) ReadFile(path string) ([]byte, error) {
 	if path == "-" {
 		return c.ReadInput("-")
 	}
+	// The config file holds the token. No command sends a file's text to
+	// the server and prints the answer for that one.
+	if location, err := config.Path(c.Env); err == nil && sameFile(location, path) {
+		return nil, fail.New(fail.Forbidden, "%s is this program's own config file, which holds your token: it is not read as input", path)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fail.NotFoundf("cannot read %s: %v", path, unwrapPathError(err))
 	}
 	return data, nil
+}
+
+// sameFile says whether two paths name one file.
+func sameFile(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(infoA, infoB)
+	}
+	absA, _ := filepath.Abs(a)
+	absB, _ := filepath.Abs(b)
+	return absA != "" && absA == absB
 }
 
 func unwrapPathError(err error) error {

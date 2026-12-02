@@ -634,7 +634,7 @@ func addPin(c *Ctx) error {
 			pin[key] = c.Inv.Bool(flag)
 		}
 	}
-	if c.Inv.Bool("trigger") || c.Inv.Has("trigger-radius") || c.Inv.Has("trigger-crossing") || c.Inv.Has("trigger-repeat") {
+	if c.Inv.Bool("trigger") || c.Inv.Has("trigger-radius") || c.Inv.Bool("trigger-crossing") || c.Inv.Bool("trigger-repeat") {
 		trigger := map[string]any{"radius": 0, "crossing": c.Inv.Bool("trigger-crossing"), "repeat": c.Inv.Bool("trigger-repeat")}
 		if c.Inv.Has("trigger-radius") {
 			trigger["radius"] = c.Inv.Float("trigger-radius")

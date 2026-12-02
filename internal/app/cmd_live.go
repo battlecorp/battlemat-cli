@@ -117,10 +117,10 @@ func refusal(message string) *fail.Error {
 	lower := strings.ToLower(message)
 	kind := fail.Other
 	switch {
-	case strings.Contains(lower, "scope") || strings.Contains(lower, "denied") || strings.Contains(lower, "only the"):
-		kind = fail.Forbidden
 	case strings.Contains(lower, "not found"):
 		kind = fail.NotFound
+	case strings.Contains(lower, "scope") || strings.Contains(lower, "denied") || strings.Contains(lower, "only the"):
+		kind = fail.Forbidden
 	case strings.Contains(lower, "token") || strings.Contains(lower, "auth") || strings.Contains(lower, "credential"):
 		kind = fail.Auth
 	}
@@ -144,23 +144,34 @@ func watch(c *Ctx, subscribe map[string]any) error {
 		defer cancel()
 	}
 
+	// down is the failure of the connection, while there is none.
+	var down error
 	for attempt := 0; ; attempt++ {
-		stopped, err := watchOnce(c, ctx, subscribe, until, only)
+		stopped, err := watchOnce(c, ctx, subscribe, until, only, func() { down, attempt = nil, 0 })
 		if stopped {
 			return nil
 		}
 		switch {
+		case c.Err() != nil:
+			// Stopped by its user. That is how a watch ends, unless it was
+			// waiting for something, which has then not arrived.
+			if len(until) > 0 {
+				return fail.New(fail.Other, "stopped before what it was waiting for arrived")
+			}
+			return nil
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			if down != nil {
+				return down // the time ran out with the connection down
+			}
 			if len(until) > 0 {
 				return fail.New(fail.Other, "nothing it was waiting for arrived in time")
 			}
 			return nil
-		case c.Err() != nil:
-			return nil // interrupted: a watch ends when it is stopped
 		}
 		if failure := fail.From(err); !c.Inv.Bool("reconnect") || failure.Kind != fail.Network {
 			return err
 		}
+		down = err
 		wait := time.Duration(min(attempt+1, 15)) * time.Second
 		c.Notef("the connection dropped (%s): connecting again in %s", fail.From(err).Message, wait)
 		select {
@@ -171,8 +182,9 @@ func watch(c *Ctx, subscribe map[string]any) error {
 }
 
 // watchOnce is one connection's worth of watching. It answers true when
-// the message it was waiting for arrived.
-func watchOnce(c *Ctx, ctx context.Context, subscribe map[string]any, until, only map[string]bool) (bool, error) {
+// the message it was waiting for arrived, and calls connected once the
+// subscription is answered.
+func watchOnce(c *Ctx, ctx context.Context, subscribe map[string]any, until, only map[string]bool, connected func()) (bool, error) {
 	conn, token, err := dial(c)
 	if err != nil {
 		return false, err
@@ -202,8 +214,9 @@ func watchOnce(c *Ctx, ctx context.Context, subscribe map[string]any, until, onl
 		if kind == "error" && !subscribed {
 			return false, refusal(text(received["message"]))
 		}
-		if kind == "matState" || kind == "gamesSubscribed" {
+		if (kind == "matState" || kind == "gamesSubscribed") && !subscribed {
 			subscribed = true
+			connected()
 		}
 		if kind == "matState" && !c.Inv.Bool("state") {
 			state, _ := received["data"].(map[string]any)

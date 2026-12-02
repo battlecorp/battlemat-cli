@@ -49,22 +49,37 @@ func pick(kind, name string, candidates []candidate) (string, error) {
 	return "", e
 }
 
+// Where a game or a mat was named, from the weakest to the strongest: flags
+// come before the environment, and the environment before the profile.
+const (
+	namedNowhere = iota
+	namedInProfile
+	namedInEnvironment
+	namedOnCommandLine
+)
+
+// gameSource is the game as it is named, and where.
+func (c *Ctx) gameSource() (string, int) {
+	if value := c.Inv.Arg("game"); value != "" {
+		return value, namedOnCommandLine
+	}
+	if value := c.Inv.String("game"); value != "" {
+		return value, namedOnCommandLine
+	}
+	if value := c.Env("BATTLEMAT_GAME"); value != "" {
+		return value, namedInEnvironment
+	}
+	if profile, err := c.profile(); err == nil && profile.Game != "" {
+		return profile.Game, namedInProfile
+	}
+	return "", namedNowhere
+}
+
 // gameSelector is the game as the command line, the environment or the
 // profile names it; "" when none does.
 func (c *Ctx) gameSelector() string {
-	if value := c.Inv.Arg("game"); value != "" {
-		return value
-	}
-	if value := c.Inv.String("game"); value != "" {
-		return value
-	}
-	if value := c.Env("BATTLEMAT_GAME"); value != "" {
-		return value
-	}
-	if profile, err := c.profile(); err == nil {
-		return profile.Game
-	}
-	return ""
+	selector, _ := c.gameSource()
+	return selector
 }
 
 // Game is the id of the game the command is about.
@@ -100,22 +115,36 @@ func (c *Ctx) resolveGame(selector string) (string, error) {
 	return pick("game", name, candidates)
 }
 
-// matSelector is the mat as the command line, the environment or the
-// profile names it; "" when none does.
-func (c *Ctx) matSelector() string {
+// matSource is the mat as it is named, and where.
+func (c *Ctx) matSource() (string, int) {
 	if value := c.Inv.Arg("mat"); value != "" {
-		return value
+		return value, namedOnCommandLine
 	}
 	if value := c.Inv.String("mat"); value != "" {
-		return value
+		return value, namedOnCommandLine
 	}
 	if value := c.Env("BATTLEMAT_MAT"); value != "" {
-		return value
+		return value, namedInEnvironment
 	}
-	if profile, err := c.profile(); err == nil {
-		return profile.Mat
+	if profile, err := c.profile(); err == nil && profile.Mat != "" {
+		return profile.Mat, namedInProfile
 	}
-	return ""
+	return "", namedNowhere
+}
+
+// matSelector is the mat the command is about, as it is named; "" when it
+// is not.
+//
+// A default mat goes with the default game it was set beside. A game named
+// above it (--game over BATTLEMAT_MAT, or BATTLEMAT_GAME over the profile's
+// mat) is another game, and that mat is not one of its mats: it is not
+// used, and the game's active mat is.
+func (c *Ctx) matSelector() string {
+	mat, matNamed := c.matSource()
+	if _, gameNamed := c.gameSource(); matNamed < gameNamed {
+		return ""
+	}
+	return mat
 }
 
 // Mat is the id of the mat the command is about. With no mat named it is
@@ -136,12 +165,15 @@ func (c *Ctx) resolveMat(selector string) (string, error) {
 	if !byName && selector != "active" {
 		return selector, nil
 	}
-	gameID, err := c.Game()
-	if err != nil {
+	if c.gameSelector() == "" {
 		if byName {
 			return "", fail.Usagef("a mat named by name needs its game: give --game")
 		}
 		return "", fail.Usagef("the active mat needs its game: give --game")
+	}
+	gameID, err := c.Game()
+	if err != nil {
+		return "", err
 	}
 	client, err := c.Client()
 	if err != nil {

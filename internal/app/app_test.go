@@ -395,7 +395,9 @@ func TestAChangeIsMadeAgainWhenTheMatChangedMeanwhile(t *testing.T) {
 	if receipt["revision"] != float64(10) || len(sent) != 2 || sent[0].Header.Get("If-Match") != "7" || sent[1].Header.Get("If-Match") != "9" {
 		t.Errorf("the receipt %v after %d patches", receipt, len(sent))
 	}
-	if sent[1].Body != `{"patch":[{"op":"remove","path":"/tokenOrder/2"},{"op":"remove","path":"/tokensById/t3"}]}` {
+	// The order is replaced, never patched by index: a player's view of
+	// it leaves out the pieces hidden from them.
+	if sent[1].Body != `{"patch":[{"op":"replace","path":"/tokenOrder","value":["t1","t2"]},{"op":"remove","path":"/tokensById/t3"}]}` {
 		t.Errorf("removing a token: %s", sent[1].Body)
 	}
 

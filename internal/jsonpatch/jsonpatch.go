@@ -389,10 +389,14 @@ func number(value any) (float64, bool) {
 }
 
 // Diff is a patch that turns one document into another. Objects are
-// compared member by member. A list that only grew at its end, or only
-// lost elements, is patched element by element; any other change to a list
-// replaces it whole, which is always right and seldom large for the lists
-// a mat's state holds (orders of ids).
+// compared member by member. A list that only grew at its end is patched by
+// appending; any other change to a list replaces it whole, which is always
+// right and seldom large for the lists a mat's state holds (orders of ids).
+//
+// A list is never patched by index. The document a patch is worked out
+// from may be a view of the real one: a player is not sent the pieces
+// hidden from them, so an index in their view is not the index in the
+// state. Appending and replacing mean the same in both.
 func Diff(from, to any) []Op {
 	var ops []Op
 	diff(&ops, nil, from, to)
@@ -453,39 +457,19 @@ func diff(ops *[]Op, path []string, from, to any) {
 	*ops = append(*ops, Replace(pointer, to))
 }
 
-// diffList patches a list that grew at its end or lost some elements.
+// diffList patches a list that only grew at its end.
 func diffList(path []string, from, to []any) ([]Op, bool) {
-	if len(to) > len(from) {
-		for i := range from {
-			if !Equal(from[i], to[i]) {
-				return nil, false
-			}
-		}
-		var ops []Op
-		for _, item := range to[len(from):] {
-			ops = append(ops, Add(Pointer(append(path[:len(path):len(path)], "-")...), item))
-		}
-		return ops, true
+	if len(to) <= len(from) {
+		return nil, false
 	}
-	if len(to) < len(from) {
-		// Is "to" what is left of "from" with some elements taken out?
-		var removed []int
-		j := 0
-		for i := range from {
-			if j < len(to) && Equal(from[i], to[j]) {
-				j++
-				continue
-			}
-			removed = append(removed, i)
-		}
-		if j != len(to) {
+	for i := range from {
+		if !Equal(from[i], to[i]) {
 			return nil, false
 		}
-		var ops []Op
-		for k := len(removed) - 1; k >= 0; k-- {
-			ops = append(ops, Remove(Pointer(append(path[:len(path):len(path)], strconv.Itoa(removed[k]))...)))
-		}
-		return ops, true
 	}
-	return nil, false
+	var ops []Op
+	for _, item := range to[len(from):] {
+		ops = append(ops, Add(Pointer(append(path[:len(path):len(path)], "-")...), item))
+	}
+	return ops, true
 }

@@ -181,12 +181,89 @@ func (p pieces) selected(env *editEnv, args opArgs) ([]string, error) {
 	return p.find(env.state, args.str(p.noun), args.flag("all"))
 }
 
+// piece is the piece of an id, to change in place.
+func (p pieces) piece(env *editEnv, id string) (map[string]any, error) {
+	piece, ok := object(env.state, p.byID)[id].(map[string]any)
+	if !ok {
+		return nil, fail.Invalidf("the %s %q is not an object in the mat's state", p.noun, id)
+	}
+	return piece, nil
+}
+
+// fieldKinds are the kinds of value the fields of a piece hold. A value
+// given as text on a command line is read as its field's kind: "yes" for
+// hidden is true, and is refused where it means nothing.
+var fieldKinds = map[string]string{
+	"isHidden": "bool", "isActive": "bool", "trackOrder": "bool",
+	"hitPoints": "number", "initiative": "number", "initiativeModifier": "number", "altitude": "number", "x": "number", "y": "number",
+	"name": "text", "color": "text", "size": "text", "icon": "text", "emoji": "text", "owner": "text",
+	"background_asset_id": "text", "linkedMatId": "text",
+	"conditions": "list",
+}
+
+// fieldValue is a value as a piece's field holds it, or an error saying
+// what the field takes.
+func fieldValue(key string, value any) (any, error) {
+	switch fieldKinds[key] {
+	case "bool":
+		switch v := value.(type) {
+		case bool:
+			return v, nil
+		case string:
+			switch strings.ToLower(v) {
+			case "true", "yes", "on":
+				return true, nil
+			case "false", "no", "off":
+				return false, nil
+			}
+		}
+		return nil, fail.Usagef("%s is true or false, not %s", key, describeValue(value))
+	case "number":
+		if _, ok := value.(float64); ok {
+			return value, nil
+		}
+		return nil, fail.Usagef("%s is a number, not %s", key, describeValue(value))
+	case "text":
+		switch v := value.(type) {
+		case string:
+			return v, nil
+		case float64, bool:
+			return text(v), nil // a name that happens to read as a number
+		}
+		return nil, fail.Usagef("%s is text, not %s", key, describeValue(value))
+	case "list":
+		switch v := value.(type) {
+		case []any:
+			for _, item := range v {
+				if _, ok := item.(string); !ok {
+					return nil, fail.Usagef("%s is a list of names, such as [\"poisoned\"]", key)
+				}
+			}
+			return v, nil
+		case string:
+			if v == "" {
+				return []any{}, nil
+			}
+			return []any{v}, nil // one name is a list of one
+		}
+		return nil, fail.Usagef("%s is a list of names, such as [\"poisoned\"]", key)
+	}
+	return value, nil
+}
+
+func describeValue(value any) string {
+	encoded, err := jsonText(value)
+	if err != nil {
+		return "that"
+	}
+	return encoded
+}
+
 func (p pieces) move(env *editEnv, args opArgs) error {
 	ids, err := p.selected(env, args)
 	if err != nil {
 		return err
 	}
-	byID := object(env.state, p.byID)
 	switch {
 	case args.has("to") && args.has("by"):
 		return fail.Usagef("give where to move it to, or how far to move it by, not both")
@@ -198,7 +275,10 @@ func (p pieces) move(env *editEnv, args opArgs) error {
 		if err != nil {
 			return err
 		}
-		piece, _ := byID[ids[0]].(map[string]any)
+		piece, err := p.piece(env, ids[0])
+		if err != nil {
+			return err
+		}
 		piece["x"], piece["y"] = x, y
 	case args.has("by"):
 		dx, dy, err := args.point("by")
@@ -206,7 +286,10 @@ func (p pieces) move(env *editEnv, args opArgs) error {
 			return err
 		}
 		for _, id := range ids {
-			piece, _ := byID[id].(map[string]any)
+			piece, err := p.piece(env, id)
+			if err != nil {
+				return err
+			}
 			piece["x"], piece["y"] = number(piece["x"])+dx, number(piece["y"])+dy
 		}
 	default:
@@ -227,16 +310,28 @@ func (p pieces) set(env *editEnv, args opArgs) error {
 	if len(values) == 0 {
 		return fail.Usagef("what to set? Give fields as name=value")
 	}
-	byID := object(env.state, p.byID)
+	// Every value is read as its field's kind before anything is changed.
+	typed := map[string]any{}
+	for key, value := range values {
+		if key == "id" {
+			return fail.Usagef("a %s's id cannot be changed", p.noun)
+		}
+		if mapped, ok := p.keys[key]; ok {
+			key = mapped
+		}
+		if value != nil {
+			if value, err = fieldValue(key, value); err != nil {
+				return err
+			}
+		}
+		typed[key] = value
+	}
 	for _, id := range ids {
-		piece, _ := byID[id].(map[string]any)
-		for key, value := range values {
-			if key == "id" {
-				return fail.Usagef("a %s's id cannot be changed", p.noun)
-			}
-			if mapped, ok := p.keys[key]; ok {
-				key = mapped
-			}
+		piece, err := p.piece(env, id)
+		if err != nil {
+			return err
+		}
+		for key, value := range typed {
 			if value == nil && key != "owner" && key != "initiativeOrder" && key != "background_asset_id" {
 				delete(piece, key)
 				continue
@@ -286,7 +381,7 @@ var boardOps = map[string]boardOp{}
 
 func init() {
 	tokenFields := fixed("tokensById", "tokenOrder")
-	objectFields := fixed("objectsById", "objectOrder", "nextObjectId")
+	objectFields := fixed("objectsById", "objectOrder")
 
 	boardOps["token.move"] = boardOp{"Move a token: {token, to: [x, y]} or {token, by: [dx, dy]}", tokenFields, tokenPieces.move}
 	boardOps["token.set"] = boardOp{"Set fields of a token: {token, set: {hp: 5, hidden: true}}", tokenFields, tokenPieces.set}
@@ -305,18 +400,12 @@ func init() {
 			if err != nil {
 				return err
 			}
+			// An id of the CLI's own making, as a pin's is the server's: the
+			// mat's counter of object ids is the DM's alone to write, and a
+			// player's view of the objects may not show every id in use.
 			byID := object(env.state, "objectsById")
-			next := int(number(env.state["nextObjectId"]))
-			for _, key := range sortedKeys(byID) {
-				if n, err := strconv.Atoi(key); err == nil && n >= next {
-					next = n + 1
-				}
-			}
-			if next < 1 {
-				next = 1
-			}
-			id := strconv.Itoa(next)
-			piece := map[string]any{"id": float64(next), "x": x, "y": y, "emoji": "📍", "size": "medium", "owner": owner}
+			id := newID("object")
+			piece := map[string]any{"id": id, "x": x, "y": y, "emoji": "📍", "size": "medium", "owner": owner}
 			if args.has("emoji") {
 				piece["emoji"] = args.str("emoji")
 			}
@@ -331,7 +420,6 @@ func init() {
 			}
 			byID[id] = piece
 			env.state["objectOrder"] = append(order(env.state, "objectOrder"), id)
-			env.state["nextObjectId"] = float64(next + 1)
 			env.note("objects", id)
 			return nil
 		}}
@@ -457,7 +545,10 @@ func init() {
 				return fail.Usagef("an initiative is a whole number")
 			}
 			for _, id := range ids {
-				token, _ := object(env.state, "tokensById")[id].(map[string]any)
+				token, err := tokenPieces.piece(env, id)
+				if err != nil {
+					return err
+				}
 				token["initiative"], token["trackOrder"] = float64(value), true
 				env.note("tokens", id)
 			}
@@ -475,7 +566,10 @@ func init() {
 			}
 			rolled := map[string]any{}
 			for _, id := range ids {
-				token, _ := object(env.state, "tokensById")[id].(map[string]any)
+				token, err := tokenPieces.piece(env, id)
+				if err != nil {
+					return err
+				}
 				total, _ := env.c.rollDice([]diceTerm{{count: 1, sides: 20}}, 0)
 				token["initiative"], token["trackOrder"] = float64(total), true
 				rolled[id] = total + int(number(token["initiativeModifier"]))
@@ -493,7 +587,10 @@ func init() {
 	boardOps["initiative.clear"] = boardOp{"End the turn order: no token is active. {reset: true} also forgets the rolls", tokenFields,
 		func(env *editEnv, args opArgs) error {
 			for _, raw := range object(env.state, "tokensById") {
-				token, _ := raw.(map[string]any)
+				token, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
 				if token["isActive"] == true {
 					token["isActive"] = false
 				}
@@ -625,6 +722,8 @@ func removeByID(noun, byIDKey, orderKey string) func(*editEnv, opArgs) error {
 		byID := object(env.state, byIDKey)
 		var ids []string
 		switch {
+		case args.flag("all") && args.str(noun) != "":
+			return fail.Usagef("give the %s to remove, or all of them, not both (%q was given with all)", noun, args.str(noun))
 		case args.flag("all"):
 			ids = sortedKeys(byID)
 		case args.str(noun) != "":
@@ -707,8 +806,7 @@ func passTurn(env *editEnv, step int) error {
 		next = len(turn) - 1
 	}
 	for _, raw := range object(env.state, "tokensById") {
-		token, _ := raw.(map[string]any)
-		if token["isActive"] == true {
+		if token, ok := raw.(map[string]any); ok && token["isActive"] == true {
 			token["isActive"] = false
 		}
 	}

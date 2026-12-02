@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -34,6 +36,12 @@ func main() {
 		Env:       os.Getenv,
 		ReadSecret: func(prompt string) (string, error) {
 			fmt.Fprint(os.Stderr, prompt)
+			// The terminal stops showing what is typed while the secret is
+			// read. If the program is interrupted meanwhile, it is put back.
+			if state, err := term.GetState(int(os.Stdin.Fd())); err == nil {
+				hidden.set(state)
+				defer hidden.set(nil)
+			}
 			secret, err := term.ReadPassword(int(os.Stdin.Fd()))
 			fmt.Fprintln(os.Stderr)
 			return string(secret), err
@@ -42,9 +50,48 @@ func main() {
 		Edit:        edit,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := a.Run(ctx, os.Args[1:])
-	stop()
-	os.Exit(code)
+	done := make(chan int, 1)
+	go func() { done <- a.Run(ctx, os.Args[1:]) }()
+	select {
+	case code := <-done:
+		stop()
+		os.Exit(code)
+	case <-ctx.Done():
+		// Interrupted. A command that is waiting on the network sees it
+		// and ends itself. One that is waiting on the keyboard or on stdin
+		// (a prompt, the MCP server between calls) cannot, and is ended.
+		select {
+		case code := <-done:
+			os.Exit(code)
+		case <-time.After(500 * time.Millisecond):
+			hidden.restore()
+			os.Exit(130)
+		}
+	}
+}
+
+// hidden is the terminal's state from before a secret was being read, to
+// put back if the program ends in the middle of reading it.
+var hidden terminalState
+
+type terminalState struct {
+	mu    sync.Mutex
+	state *term.State
+}
+
+func (t *terminalState) set(state *term.State) {
+	t.mu.Lock()
+	t.state = state
+	t.mu.Unlock()
+}
+
+func (t *terminalState) restore() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state != nil {
+		term.Restore(int(os.Stdin.Fd()), t.state)
+		fmt.Fprintln(os.Stderr)
+	}
 }
 
 // openBrowser opens an address in the user's browser.

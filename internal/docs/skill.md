@@ -7,7 +7,7 @@
 - **Token:** set `BATTLEMAT_TOKEN` to an API token (`bmat_pat_...`). Your user makes one in the app: User Settings on the games page, API Tokens. A token needs the `write` scope to change anything.
 - **Check it first:** `battlemat auth status` prints who the token is and its scopes.
 - **Server:** `BATTLEMAT_URL`, when it is not `https://api.battlemat.app`.
-- **Defaults:** set `BATTLEMAT_GAME` (and `BATTLEMAT_MAT`) once, and leave `--game` and `--mat` off every command after.
+- **Defaults:** set `BATTLEMAT_GAME` (and `BATTLEMAT_MAT`) once, and leave `--game` and `--mat` off every command after. When you give `--game` for another game, `BATTLEMAT_MAT` is not used: you get that game's active mat unless you name a mat.
 
 Never ask your user to paste a token into the conversation when they can set it in the environment.
 
@@ -17,7 +17,7 @@ Never ask your user to paste a token into the conversation when they can set it 
 - **Errors:** one line of JSON on stderr: `{"error": {"kind", "message", "status", "retryable", "hint"}}`. `message` is the server's own explanation; read it before trying again.
 - **Exit codes:** `0` done, `2` bad usage, `3` not signed in, `4` not allowed (scope or role), `5` not found, `6` conflict, `7` the server refused the content, `8` rate limited, `9` network or server failure, `1` anything else.
 - **Receipts:** a change answers the mat's new `revision` and the ids it touched, not the whole mat.
-- **Destructive commands** (`game delete`, `mat delete`, `mat put`, ...) need `--yes`.
+- **Destructive commands** (`game delete`, `mat delete`, `mat put`, ...) need `--yes`, and the game or mat named on the command line: they do not act on a default.
 - **Rate limits** are waited out for you, up to three times.
 
 ## 3) Naming things
@@ -89,9 +89,9 @@ battlemat mat initiative next
 battlemat mat initiative list
 ```
 
-`mat token set` takes `name`, `color`, `size`, `icon`, `hidden`, `hp`, `initiative`, `init_mod`, `conditions`, `altitude`, `owner`, `active` and `asset`; a value of `null` removes a field. It changes the piece on the board. `--metadata` also writes `name`, `hp` and `init_mod` to the token's metadata, which `token update` changes on its own.
+`mat token set` takes `name`, `color`, `size`, `icon`, `hidden`, `hp`, `initiative`, `init_mod`, `conditions`, `altitude`, `owner`, `active` and `asset`; a value of `null` removes a field. Each value must be of its field's kind (`hidden=true`, `hp=11`): one that is not is refused, not stored. It changes the piece on the board. `--metadata` also writes `name`, `hp` and `init_mod` to the token's metadata, which `token update` changes on its own.
 
-Each of these commands reads the part of the mat it needs, works out a JSON Patch, and sends it with the revision it read. If someone else changed the mat meanwhile, the command makes its change again on the new state, so you do not handle conflicts yourself. `--dry-run` prints the patch and sends nothing.
+Each of these commands reads the part of the mat it needs, works out a JSON Patch, and sends it with the revision it read. If someone else changed the mat meanwhile, the command makes its change again on the new state, so you do not handle conflicts yourself. `--dry-run` prints the patch and sends nothing. (Placing a token or a pin, paint, fog and undo are requests of their own and have no `--dry-run`.)
 
 ### Many changes as one
 
@@ -188,7 +188,7 @@ tokens:
 ```
 
 ```bash
-battlemat validate mill/game.yaml             # checked by the server; nothing is made
+battlemat validate mill/game.yaml             # checked by the server; no game is made
 battlemat game import mill/game.yaml          # answers the real ids: {"ids": {"mats": {"yard": "..."}}}
 battlemat mat import more-mats.yaml -g name:"The Mill"
 battlemat game export -g name:"The Mill" -o mill-copy
@@ -196,6 +196,7 @@ battlemat game export -g name:"The Mill" -o mill-copy
 
 - Ids in the file are names of your choosing, used only inside it. Use the real ids the import answers from then on.
 - `paint` and `fog` shapes are applied after the game is made, one request each, and are not part of the transaction.
+- An image's `file` is a path inside the document's own folder. `validate` uploads the images too, since the server's check needs them.
 - A token's `rolls` are exactly the rolls it gets: an import does not parse descriptions for rolls.
 - `battlemat schema game-document` prints the document's JSON Schema.
 

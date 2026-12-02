@@ -107,7 +107,7 @@ its roll log and its players.`,
 				{Name: "output", Short: "o", Value: "<folder>", Usage: "The folder to write, or - to print the document (a folder named for the game)"},
 				{Name: "mats", Kind: cli.List, Value: "<ids>", Usage: "Only these mats, by id"},
 				{Name: "format", Enum: []string{"json", "yaml"}, Usage: "How the document is written (json)"},
-				{Name: "force", Kind: cli.Bool, Usage: "Write into a folder that already has a game document"}},
+				{Name: "force", Kind: cli.Bool, Usage: "Write into a folder that has files in it, over those of the same names"}},
 			Examples: []string{"battlemat game export -g name:Mill -o mill", "battlemat game export -g name:Mill -o - > mill.json"},
 			Routes:   []string{"GET /games/{game_id}/export", "GET /assets/{asset_id}/content"}, Scope: "read",
 			Handler: handler(exportGame),
@@ -261,9 +261,22 @@ func uploadDocumentImages(c *Ctx, client *api.Client, doc map[string]any, dir st
 		if file == "" {
 			continue
 		}
-		path := file
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, filepath.FromSlash(file))
+		// An image is beside the document, in its folder or under it. A
+		// document from someone else must not be able to name a file of
+		// yours from anywhere on the disk and have it uploaded.
+		path := filepath.Join(dir, filepath.FromSlash(file))
+		if inside, err := filepath.Rel(dir, path); filepath.IsAbs(filepath.FromSlash(file)) || err != nil ||
+			inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
+			return uploaded, reused, fail.Invalidf("asset %d (%s) names the file %q, which is outside the document's folder", i+1, text(asset["id"]), file).
+				WithHint("put the image in the document's folder and name it by its path from there")
+		}
+		// Nor may a link in the folder lead out of it.
+		if realDir, err := filepath.EvalSymlinks(dir); err == nil {
+			if real, err := filepath.EvalSymlinks(path); err == nil {
+				if inside, err := filepath.Rel(realDir, real); err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
+					return uploaded, reused, fail.Invalidf("asset %d (%s) names %q, a link to a file outside the document's folder", i+1, text(asset["id"]), file)
+				}
+			}
 		}
 		made, err := uploadImage(c, client, path, "", "")
 		if err != nil {
@@ -419,10 +432,10 @@ func exportGame(c *Ctx) error {
 	}
 	docPath := filepath.Join(output, "game."+format)
 	if !c.Inv.Bool("force") {
-		for _, existing := range []string{"game.json", "game.yaml"} {
-			if _, err := os.Stat(filepath.Join(output, existing)); err == nil {
-				return fail.New(fail.Conflict, "%s already holds a game document", output).WithHint("give --force to write over it, or another --output")
-			}
+		// Nothing of yours is written over: the folder is new, or empty.
+		if entries, err := os.ReadDir(output); err == nil && len(entries) > 0 {
+			return fail.New(fail.Conflict, "the folder %s is not empty", output).
+				WithHint("give --force to write into it, over files of the same names, or another --output")
 		}
 	}
 	if err := os.MkdirAll(filepath.Join(output, "assets"), 0o755); err != nil {

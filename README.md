@@ -12,7 +12,7 @@ On Linux and macOS:
 curl -fsSL https://raw.githubusercontent.com/battlecorp/battlemat-cli/main/install.sh | sh
 ```
 
-The script downloads the release for your machine, checks it against the release's checksums, and installs it in `~/.local/bin`. It also adds the short name `bm`, unless something else on your `PATH` already has that name.
+The script downloads the release for your machine, checks it against the release's checksums, and installs it in `~/.local/bin`. It also adds the short name `bm`, unless something else already has that name: a program on your `PATH`, or a file in that folder.
 
 On Windows, download the zip from the [releases](https://github.com/battlecorp/battlemat-cli/releases) and put `battlemat.exe` on your `PATH`.
 
@@ -88,7 +88,9 @@ A game is named by its id or as `name:<its name>`. A mat is named by its id, as 
 
 ### Changes to a mat
 
-The board commands read the part of the mat they need, work out a JSON Patch, and send it with the revision they read. If someone else changed the mat meanwhile, the command makes its change again on the new state. `--dry-run` prints the patch and sends nothing.
+The commands that move, change and remove what is on a mat (tokens, objects, walls, lines, the grid, permissions, initiative, and `mat set`, `mat unset` and `mat do`) read the part of the mat they need, work out a JSON Patch, and send it with the revision they read. If someone else changed the mat meanwhile, the command makes its change again on the new state. On these, `--dry-run` prints the patch and sends nothing.
+
+Placing a token or a pin, painting, fog and undo are requests of their own, which the server applies to the mat as it is.
 
 `mat do` makes several changes as one patch: one revision, one step to undo, all or nothing.
 
@@ -105,12 +107,14 @@ EOF
 `game import` makes a game from one document, in JSON or YAML: its mats, pieces, descriptions and images. The server checks it as a whole and makes it in one transaction, or not at all.
 
 ```sh
-battlemat validate mill/game.yaml      # checked by the server; nothing is made
+battlemat validate mill/game.yaml      # checked by the server; no game is made
 battlemat game import mill/game.yaml
 battlemat game export -g "name:The Mill" -o mill-copy
 ```
 
 `game export` writes the same format into a folder with the images beside it, so a game can be kept in git, copied, or moved to another account or server. `battlemat game import --help` shows the format.
+
+A document's images are files in its own folder. `validate` and `game import --dry-run` upload them to your library, since the server's check needs them there; nothing else is made.
 
 ## For agents
 
@@ -153,6 +157,10 @@ battlemat game export -g "name:The Mill" -o mill-copy
 ## Settings
 
 Flags come first, then the environment, then the stored profile.
+
+A token goes only to the server it is for. `BATTLEMAT_TOKEN` is sent to `--url` or `BATTLEMAT_URL`, or to the default server: never to a stored profile's. A stored profile's token is sent to the server it was signed in to, and to no other. `--profile` chooses a stored profile even when `BATTLEMAT_TOKEN` is set.
+
+A default mat goes with the default game beside it. Naming another game (`--game` over `BATTLEMAT_MAT`, or `BATTLEMAT_GAME` over the profile's mat) means that game's active mat, unless you name a mat too. Commands that delete or replace (`game delete`, `mat delete`, `mat put`) do not act on a default at all: name the game or the mat on the command line.
 
 | Variable | Use |
 |---|---|

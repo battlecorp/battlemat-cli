@@ -206,24 +206,47 @@ func showMat(c *Ctx) error {
 }
 
 // readPatch reads a JSON Patch: a list of operations, or {"patch": [...]}.
-func readPatch(c *Ctx, source string) ([]jsonpatch.Op, error) {
+// The operations are kept as they were written, every member of them, so
+// that what is sent is what the file says. They are only looked over for
+// what cannot be a patch: an operation without its "op" or its "path" is
+// refused here, and never guessed at.
+func readPatch(c *Ctx, source string) ([]any, error) {
 	data, err := c.ReadFile(source)
 	if err != nil {
 		return nil, err
 	}
-	var wrapped struct {
-		Patch []jsonpatch.Op `json:"patch"`
+	notAPatch := fail.Invalidf("%s is not a JSON Patch: a list of operations, or {\"patch\": [...]}", describeSource(source))
+	var decoded any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return nil, notAPatch
 	}
-	var ops []jsonpatch.Op
-	if err := json.Unmarshal(data, &ops); err != nil {
-		if err := json.Unmarshal(data, &wrapped); err != nil || wrapped.Patch == nil {
-			return nil, fail.Invalidf("%s is not a JSON Patch: a list of operations, or {\"patch\": [...]}", describeSource(source))
+	if wrapped, ok := decoded.(map[string]any); ok {
+		decoded = wrapped["patch"]
+	}
+	ops, ok := decoded.([]any)
+	if !ok {
+		return nil, notAPatch
+	}
+	for i, raw := range ops {
+		op, ok := raw.(map[string]any)
+		if !ok {
+			return nil, fail.Invalidf("operation %d of the patch is not an object", i)
 		}
-		ops = wrapped.Patch
-	}
-	for i, op := range ops {
-		if op.Op == "" || (op.Path == "" && op.Op != "test") && !strings.HasPrefix(op.Path, "/") && op.Path != "" {
-			return nil, fail.Invalidf("operation %d of the patch has no \"op\" or a path that does not start with /", i)
+		name, _ := op["op"].(string)
+		switch name {
+		case "add", "remove", "replace", "move", "copy", "test":
+		default:
+			return nil, fail.Invalidf("operation %d of the patch has no \"op\" that is add, remove, replace, move, copy or test", i)
+		}
+		path, hasPath := op["path"].(string)
+		if !hasPath || (path != "" && !strings.HasPrefix(path, "/")) {
+			return nil, fail.Invalidf("operation %d of the patch (%s) needs a \"path\" that starts with /", i, name)
+		}
+		if _, hasValue := op["value"]; !hasValue && (name == "add" || name == "replace" || name == "test") {
+			return nil, fail.Invalidf("operation %d of the patch (%s %s) has no \"value\"", i, name, path)
+		}
+		if _, hasFrom := op["from"].(string); !hasFrom && (name == "move" || name == "copy") {
+			return nil, fail.Invalidf("operation %d of the patch (%s %s) has no \"from\"", i, name, path)
 		}
 	}
 	return ops, nil
@@ -237,7 +260,7 @@ func fileOrStdin(c *Ctx) string {
 }
 
 // sendPatch sends operations to a mat and answers the receipt.
-func sendPatch(c *Ctx, client *api.Client, matID string, ops []jsonpatch.Op, revision *int) (map[string]any, error) {
+func sendPatch(c *Ctx, client *api.Client, matID string, ops any, count int, revision *int) (map[string]any, error) {
 	header := http.Header{"Prefer": {"return=minimal"}}
 	if revision != nil {
 		header.Set("If-Match", strconv.Itoa(*revision))
@@ -248,7 +271,7 @@ func sendPatch(c *Ctx, client *api.Client, matID string, ops []jsonpatch.Op, rev
 	if err != nil {
 		return nil, err
 	}
-	answer["operations"] = len(ops)
+	answer["operations"] = count
 	return answer, nil
 }
 
@@ -271,7 +294,7 @@ func patchMat(c *Ctx) error {
 		revision = &n
 	}
 	for attempt := 1; ; attempt++ {
-		receipt, err := sendPatch(c, client, matID, ops, revision)
+		receipt, err := sendPatch(c, client, matID, ops, len(ops), revision)
 		if err == nil {
 			return c.Print(receipt)
 		}
@@ -321,11 +344,14 @@ func putMat(c *Ctx) error {
 	if err != nil {
 		return err
 	}
+	if err := c.requireNamed("/mats/{mat_id}"); err != nil {
+		return err
+	}
 	matID, err := c.Mat()
 	if err != nil {
 		return err
 	}
-	if err := c.Confirm("Replace the mat's whole state?"); err != nil {
+	if err := c.Confirm("Replace the whole state of the mat " + c.nameOf(client, api.Path("/mats/{mat_id}", "mat_id", matID)) + "?"); err != nil {
 		return err
 	}
 	var answer map[string]any
@@ -425,7 +451,7 @@ func editMatInEditor(c *Ctx) error {
 		if len(ops) == 0 {
 			return c.Print(map[string]any{"id": matID, "revision": revision, "changed": false})
 		}
-		receipt, err := sendPatch(c, client, matID, ops, &revision)
+		receipt, err := sendPatch(c, client, matID, ops, len(ops), &revision)
 		if err != nil {
 			if failure := fail.From(err); failure.Kind == fail.Conflict {
 				failure.Hint = "the mat changed while you were editing: run the command again and redo the change"
