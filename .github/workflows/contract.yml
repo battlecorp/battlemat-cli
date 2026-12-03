@@ -1,0 +1,30 @@
+name: contract
+
+# The CLI keeps a copy of the server's API document, and a test holds every
+# command to it. This job compares the copy with the document the live
+# server publishes, and fails when they differ: the copy is then updated,
+# and the test says which routes need a command.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with the live API document
+        run: |
+          curl -fsSL https://api.battlemat.app/openapi.json | jq -S . > live.json
+          jq -S . contract/openapi.json > copy.json
+          if ! diff -u copy.json live.json > drift.diff; then
+            echo "The server's API document has changed. Update contract/openapi.json:"
+            echo "  curl -fsSL https://api.battlemat.app/openapi.json | jq -S . > contract/openapi.json"
+            head -200 drift.diff
+            exit 1
+          fi
+          echo "The copy matches the live document."
