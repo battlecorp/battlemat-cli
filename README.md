@@ -1,6 +1,6 @@
 # battlemat-cli
 
-`battlemat` is the command line for [Battlemat](https://battlemat.app), a virtual tabletop. It does what the API can do: run a table, edit a mat in detail, and build whole games from files. It is made to be used by people and by AI agents alike.
+`battlemat` is the command line for [Battlemat](https://battlemat.app), a virtual tabletop. It does what the API can do: run a table, edit a mat in detail, and build whole games from files.
 
 It is one static binary that starts in a few milliseconds. It needs a Battlemat server of version 0.60.0 or later.
 
