@@ -15,7 +15,7 @@ func (a *App) Table() *cli.Table {
 	}
 	table := &cli.Table{
 		Program: a.Program,
-		Summary: "battlemat is the command line for Battlemat, for people and for agents.",
+		Summary: "battlemat (bm) is the command line interface for https://battlemat.app.",
 		Global: []cli.Flag{
 			{Name: "json", Kind: cli.Bool, Usage: "Write results as JSON (the default when the output is not a terminal)"},
 			{Name: "pretty", Kind: cli.Bool, Usage: "Indent JSON output"},
