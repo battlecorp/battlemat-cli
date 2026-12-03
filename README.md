@@ -2,14 +2,14 @@
 
 `battlemat` is the command line for [Battlemat](https://battlemat.app), a virtual tabletop. It does what the API can do: run a table, edit a mat in detail, and build whole games from files.
 
-It is one static binary that starts in a few milliseconds. It needs a Battlemat server of version 0.60.0 or later.
+It is one static binary that starts in a few milliseconds. It needs a Battlemat server of version 0.60.0 or later. [battlemat.app/cli](https://battlemat.app/cli) is the short guide.
 
 ## Install
 
 On Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/battlecorp/battlemat-cli/main/install.sh | sh
+curl -fsSL https://battlemat.app/cli/install.sh | sh
 ```
 
 The script downloads the release for your machine, checks it against the release's checksums, and installs it in `~/.local/bin`. It also adds the short name `bm`, unless something else already has that name: a program on your `PATH`, or a file in that folder.

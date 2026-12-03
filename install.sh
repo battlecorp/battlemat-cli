@@ -2,7 +2,9 @@
 # Install the Battlemat CLI: download the release for this machine, check it
 # against the release's checksums, and put the binary on the PATH.
 #
-#   curl -fsSL https://raw.githubusercontent.com/battlecorp/battlemat-cli/main/install.sh | sh
+#   curl -fsSL https://battlemat.app/cli/install.sh | sh
+#
+# That address sends curl here, to this file on the main branch.
 #
 # BATTLEMAT_VERSION installs that version rather than the latest (0.1.0).
 # BATTLEMAT_INSTALL_DIR is where the binary goes (~/.local/bin).
